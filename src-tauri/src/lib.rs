@@ -45,6 +45,7 @@ pub fn run() {
     }
 
     builder
+        .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_localhost::Builder::new(port).build())
         .plugin(tauri_plugin_window_state::Builder::default().build())
@@ -95,9 +96,122 @@ pub fn run() {
                 WebviewUrl::External(url)
             };
 
+            let init_script = r#"
+                (function() {
+                    if (
+                        typeof window === 'undefined' ||
+                        !window.__TAURI_INTERNALS__ ||
+                        !window.Notification ||
+                        typeof navigator === 'undefined' ||
+                        !navigator.permissions ||
+                        typeof navigator.permissions.query !== 'function'
+                    ) {
+                        return;
+                    }
+
+                    function toPermissionState(permission) {
+                        if (permission === 'granted' || permission === 'denied') {
+                            return permission;
+                        }
+                        return 'prompt';
+                    }
+
+                    const listeners = new Set();
+                    let permissionStatus = null;
+
+                    function notifyChange() {
+                        if (!permissionStatus) {
+                            return;
+                        }
+                        const event = typeof Event === 'function'
+                            ? new Event('change')
+                            : { type: 'change' };
+                        Object.defineProperty(event, 'target', {
+                            value: permissionStatus,
+                            configurable: true,
+                        });
+                        Object.defineProperty(event, 'currentTarget', {
+                            value: permissionStatus,
+                            configurable: true,
+                        });
+
+                        if (typeof permissionStatus.onchange === 'function') {
+                            permissionStatus.onchange.call(permissionStatus, event);
+                        }
+                        for (const listener of Array.from(listeners)) {
+                            if (typeof listener === 'function') {
+                                listener.call(permissionStatus, event);
+                            } else if (listener && typeof listener.handleEvent === 'function') {
+                                listener.handleEvent(event);
+                            }
+                        }
+                    }
+
+                    function syncPermissionStatus(permission) {
+                        if (!permissionStatus) {
+                            return;
+                        }
+                        const nextState = toPermissionState(permission);
+                        if (permissionStatus.state !== nextState) {
+                            permissionStatus.state = nextState;
+                            notifyChange();
+                        }
+                    }
+
+                    function getPermissionStatus() {
+                        const state = toPermissionState(window.Notification.permission);
+                        if (!permissionStatus) {
+                            permissionStatus = {
+                                name: 'notifications',
+                                state: state,
+                                onchange: null,
+                                addEventListener: function(type, listener) {
+                                    if (
+                                        type === 'change' &&
+                                        (typeof listener === 'function' ||
+                                            (listener && typeof listener.handleEvent === 'function'))
+                                    ) {
+                                        listeners.add(listener);
+                                    }
+                                },
+                                removeEventListener: function(type, listener) {
+                                    if (type === 'change') {
+                                        listeners.delete(listener);
+                                    }
+                                },
+                            };
+                        } else {
+                            syncPermissionStatus(window.Notification.permission);
+                        }
+                        return permissionStatus;
+                    }
+
+                    const originalQuery = navigator.permissions.query;
+                    navigator.permissions.query = function(parameters) {
+                        if (parameters && parameters.name === 'notifications') {
+                            return Promise.resolve(getPermissionStatus());
+                        }
+                        return originalQuery.apply(this || navigator.permissions, arguments);
+                    };
+
+                    const originalRequestPermission = window.Notification.requestPermission;
+                    if (typeof originalRequestPermission === 'function') {
+                        window.Notification.requestPermission = function() {
+                            return Promise.resolve(
+                                originalRequestPermission.apply(this || window.Notification, arguments)
+                            ).then(function(permission) {
+                                syncPermissionStatus(permission);
+                                return permission;
+                            });
+                        };
+                    }
+                })();
+            "#;
+
             let app_handle = app.handle().clone();
             let window_builder = WebviewWindowBuilder::new(app, "main".to_string(), window_url)
                 .title("Cinny")
+                .initialization_script(init_script)
                 .disable_drag_drop_handler()
                 .on_new_window(move |url, _features| {
                     let _ = app_handle.opener().open_url(url.as_str(), None::<&str>);
