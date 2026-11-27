@@ -97,69 +97,115 @@ pub fn run() {
             };
 
             let init_script = r#"
-                if (window.__TAURI_INTERNALS__) {
-                    class TauriNotification {
-                        constructor(title, options) {
-                            this.title = title;
-                            this.options = options || {};
-                            window.__TAURI_INTERNALS__.invoke('plugin:notification|notify', {
-                                options: {
-                                    title: this.title,
-                                    body: this.options.body || '',
-                                    icon: this.options.icon || '',
-                                }
-                            }).catch(console.error);
-                        }
-                        static get permission() {
-                            return window.__tauriNotificationPermission || 'default';
-                        }
-                        static requestPermission() {
-                            return window.__TAURI_INTERNALS__.invoke('plugin:notification|request_permission')
-                                .then(function(permission) {
-                                    window.__tauriNotificationPermission = permission;
-                                    if (window.__tauriNotificationPermissionStatus) {
-                                        window.__tauriNotificationPermissionStatus.state = permission;
-                                        if (typeof window.__tauriNotificationPermissionStatus.onchange === 'function') {
-                                            window.__tauriNotificationPermissionStatus.onchange.call(window.__tauriNotificationPermissionStatus);
-                                        }
-                                    }
-                                    return permission;
-                                })
-                                .catch(function() { return 'denied'; });
-                        }
-                        close() {}
+                (function() {
+                    if (
+                        typeof window === 'undefined' ||
+                        !window.__TAURI_INTERNALS__ ||
+                        !window.Notification ||
+                        typeof navigator === 'undefined' ||
+                        !navigator.permissions ||
+                        typeof navigator.permissions.query !== 'function'
+                    ) {
+                        return;
                     }
-                    window.Notification = TauriNotification;
+
+                    function toPermissionState(permission) {
+                        if (permission === 'granted' || permission === 'denied') {
+                            return permission;
+                        }
+                        return 'prompt';
+                    }
+
+                    const listeners = new Set();
+                    let permissionStatus = null;
+
+                    function notifyChange() {
+                        if (!permissionStatus) {
+                            return;
+                        }
+                        const event = typeof Event === 'function'
+                            ? new Event('change')
+                            : { type: 'change' };
+                        Object.defineProperty(event, 'target', {
+                            value: permissionStatus,
+                            configurable: true,
+                        });
+                        Object.defineProperty(event, 'currentTarget', {
+                            value: permissionStatus,
+                            configurable: true,
+                        });
+
+                        if (typeof permissionStatus.onchange === 'function') {
+                            permissionStatus.onchange.call(permissionStatus, event);
+                        }
+                        for (const listener of Array.from(listeners)) {
+                            if (typeof listener === 'function') {
+                                listener.call(permissionStatus, event);
+                            } else if (listener && typeof listener.handleEvent === 'function') {
+                                listener.handleEvent(event);
+                            }
+                        }
+                    }
+
+                    function syncPermissionStatus(permission) {
+                        if (!permissionStatus) {
+                            return;
+                        }
+                        const nextState = toPermissionState(permission);
+                        if (permissionStatus.state !== nextState) {
+                            permissionStatus.state = nextState;
+                            notifyChange();
+                        }
+                    }
+
+                    function getPermissionStatus() {
+                        const state = toPermissionState(window.Notification.permission);
+                        if (!permissionStatus) {
+                            permissionStatus = {
+                                name: 'notifications',
+                                state: state,
+                                onchange: null,
+                                addEventListener: function(type, listener) {
+                                    if (
+                                        type === 'change' &&
+                                        (typeof listener === 'function' ||
+                                            (listener && typeof listener.handleEvent === 'function'))
+                                    ) {
+                                        listeners.add(listener);
+                                    }
+                                },
+                                removeEventListener: function(type, listener) {
+                                    if (type === 'change') {
+                                        listeners.delete(listener);
+                                    }
+                                },
+                            };
+                        } else {
+                            syncPermissionStatus(window.Notification.permission);
+                        }
+                        return permissionStatus;
+                    }
 
                     const originalQuery = navigator.permissions.query;
                     navigator.permissions.query = function(parameters) {
                         if (parameters && parameters.name === 'notifications') {
-                            return window.__TAURI_INTERNALS__.invoke('plugin:notification|is_permission_granted')
-                                .then(function(isGranted) {
-                                    const state = isGranted ? 'granted' : (window.__tauriNotificationPermission === 'denied' ? 'denied' : 'prompt');
-                                    window.__tauriNotificationPermission = state;
-                                    
-                                    if (!window.__tauriNotificationPermissionStatus) {
-                                        window.__tauriNotificationPermissionStatus = {
-                                            name: 'notifications',
-                                            state: state,
-                                            onchange: null,
-                                            addEventListener: function(type, listener) {
-                                                if (type === 'change') this.onchange = listener;
-                                            },
-                                            removeEventListener: function(type, listener) {
-                                                if (type === 'change' && this.onchange === listener) this.onchange = null;
-                                            }
-                                        };
-                                    } else {
-                                        window.__tauriNotificationPermissionStatus.state = state;
-                                    }
-                                    return window.__tauriNotificationPermissionStatus;
-                                });
+                            return Promise.resolve(getPermissionStatus());
                         }
-                        return originalQuery.call(navigator.permissions, parameters);
+                        return originalQuery.apply(this || navigator.permissions, arguments);
                     };
-                }
+
+                    const originalRequestPermission = window.Notification.requestPermission;
+                    if (typeof originalRequestPermission === 'function') {
+                        window.Notification.requestPermission = function() {
+                            return Promise.resolve(
+                                originalRequestPermission.apply(this || window.Notification, arguments)
+                            ).then(function(permission) {
+                                syncPermissionStatus(permission);
+                                return permission;
+                            });
+                        };
+                    }
+                })();
             "#;
 
             let app_handle = app.handle().clone();
