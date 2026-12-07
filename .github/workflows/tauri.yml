@@ -96,7 +96,7 @@ jobs:
         run: Move-Item "src-tauri\target\release\bundle\nsis\Cinny_${{ env.TAURI_VERSION }}_arm64-setup.exe" "src-tauri\target\release\bundle\nsis\Cinny_desktop-aarch64.exe"
         shell: pwsh
       - name: Move nsis.zip
-        run: Move-Item "src-tauri\target\release\bundle\nsis\Cinny_${{ env.TAURI_VERSION }}_arm64-setup.nsis.zip" "src-tauri\target\release\bundle\nsis\Cinny_desktop-aarch64.nsis.zip
+        run: Move-Item "src-tauri\target\release\bundle\nsis\Cinny_${{ env.TAURI_VERSION }}_arm64-setup.nsis.zip" "src-tauri\target\release\bundle\nsis\Cinny_desktop-aarch64.nsis.zip"
         shell: pwsh
       - name: Move nsis.zip.sig
         run: Move-Item "src-tauri\target\release\bundle\nsis\Cinny_${{ env.TAURI_VERSION }}_arm64-setup.nsis.zip.sig" "src-tauri\target\release\bundle\nsis\Cinny_desktop-aarch64.nsis.zip.sig"
@@ -212,7 +212,7 @@ jobs:
   # Upload release.json
   release-update:
     if: always()
-    needs: [windows-x86_64, linux-x86_64, macos-universal]
+    needs: [windows-x86_64, windows-aarch-64, linux-x86_64, macos-universal]
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
