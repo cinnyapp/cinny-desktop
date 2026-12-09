@@ -47,7 +47,7 @@
   },
   "productName": "Cinny",
   "mainBinaryName": "cinny",
-  "version": "5.0.1",
+  "version": "5.0.2",
   "identifier": "in.cinny.app",
   "plugins": {
     "updater": {
