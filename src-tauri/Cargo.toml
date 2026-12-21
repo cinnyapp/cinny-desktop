@@ -21,7 +21,7 @@ tauri = { version = "2.11.2", features = [ "devtools"] }
 tauri-plugin-localhost = "2.3.2"
 tauri-plugin-window-state = "2.4.1"
 tauri-plugin-clipboard-manager = "2.3.2"
-tauri-plugin-notification = "2.3.3"
+tauri-plugin-notification = "2.8.1"
 tauri-plugin-fs = "2.5.1"
 tauri-plugin-shell = "2.3.5"
 tauri-plugin-http = "2.5.9"
