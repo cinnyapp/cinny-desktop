@@ -9,6 +9,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - platform: "windows-11-arm"
+            args: "--bundles nsis"
           - platform: 'macos-latest'
             args: '--target universal-apple-darwin'
           - platform: 'ubuntu-22.04'
@@ -23,7 +25,7 @@ jobs:
       with: 
         submodules: true
     - name: Setup node
-      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
         node-version-file: ".node-version"
         package-manager-cache: false
@@ -49,7 +51,7 @@ jobs:
           args: ${{ matrix.args }} --config '{"bundle":{"createUpdaterArtifacts":false}}'
     - name: Upload macOS artifacts
       if: matrix.platform == 'macos-latest'
-      uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: release-artifacts-macos
         path: |
@@ -58,7 +60,7 @@ jobs:
 
     - name: Upload Linux artifacts
       if: matrix.platform == 'ubuntu-22.04'
-      uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: release-artifacts-linux
         path: |
@@ -67,9 +69,18 @@ jobs:
           src-tauri/target/release/bundle/appimage/Cinny_*.AppImage
         if-no-files-found: warn
 
+    - name: Upload Windows ARM64 artifacts
+      if: matrix.platform == 'windows-11-arm'
+      uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+      with: 
+        name: release-artifacts-windows-arm64
+        path: |
+          src-tauri/target/release/bundle/nsis/Cinny_*_arm64-setup.exe
+        if-no-files-found: warn
+
     - name: Upload Windows artifacts
       if: matrix.platform == 'windows-latest'
-      uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: release-artifacts-windows
         path: |
